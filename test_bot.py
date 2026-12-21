@@ -1,14 +1,15 @@
 """Tes lokal. Jalankan dengan python -m unittest -v dari folder ini."""
 import csv
-import json
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 from excel_data import LABELS, read_excel
+from form_challenge import complete_rows, fast_rows
 from invoices import HEADER, invoice_date, money, parse_invoice, write_csv
 from ocr_challenge import table, verdict
 
@@ -26,6 +27,34 @@ class FakeTable:
 
 
 class TestHackathon(unittest.TestCase):
+    @patch("form_challenge.time.sleep")
+    def test_fast_resume_on_same_record(self, _):
+        rows = [{"ein": str(i)} for i in range(50)]
+        web = Mock()
+        web.execute_async_script.side_effect = [
+            {"sent": 15, "checks": 1, "action": "submit", "clicked": True, "waiting": "verify"},
+            {"sent": 35, "checks": 1},
+        ]
+        self.assertEqual(fast_rows(web, rows), 2)
+        calls = web.execute_async_script.call_args_list
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1].args[1], rows[15:])
+        self.assertEqual(calls[1].args[2], {"action": "submit", "clicked": True})
+
+    @patch("form_challenge.time.sleep")
+    def test_practice_popup_while_submitting(self, _):
+        web = Mock()
+        web.execute_script.side_effect = [{"state": state} for state in
+                                         ("filled", "practice", "closing", "sent", "filled", "sent")]
+        with tempfile.TemporaryDirectory() as folder:
+            web.log_dir = Path(folder)
+            self.assertEqual(complete_rows(web, [{"ein": "a"}, {"ein": "b"}]), 1)
+        actions = [(c.args[1]["ein"], *c.args[2:]) for c in web.execute_script.call_args_list]
+        self.assertEqual(actions, [
+            ("a", "fill", False), ("a", "submit", False), ("a", "submit", True),
+            ("a", "submit", True), ("b", "fill", False), ("b", "submit", False)
+        ])
+
     def test_date_formats(self):
         self.assertEqual(invoice_date("Jun 1, 2019"), date(2019, 6, 1))
         self.assertEqual(invoice_date("2019-06-21"), date(2019, 6, 21))

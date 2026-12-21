@@ -2,7 +2,6 @@
 import argparse
 import base64
 import re
-import json
 import time
 from pathlib import Path
 
@@ -36,20 +35,9 @@ def start_button(web):
 
 
 def checkpoint(web, message):
-    # Hanya catat label dan ID form challenge, tidak pernah menyimpan kredensial.
     print(message, flush=True)
-    info = web.execute_script("""
-        const on = el => el.getClientRects().length > 0;
-        if ([...document.querySelectorAll('input[type=password]')].some(on)) return {};
-        return {
-            buttons: [...document.querySelectorAll('button')].filter(on).map(b => b.innerText),
-            fields: [...document.querySelectorAll('input')].filter(on)
-                .map(i => [i.id, i.type, i.placeholder, (i.parentElement.innerText||'').slice(0,45)]),
-        };
-    """)
-    if info:
-        with (web.log_dir / "progres.txt").open("a", encoding="utf-8") as log:
-            print(message, json.dumps(info), file=log)
+    with (web.log_dir / "progres.txt").open("a", encoding="utf-8") as log:
+        print(message, file=log)
 
 
 def start(web, first_row):
@@ -81,21 +69,25 @@ def start(web, first_row):
 
 
 def complete_rows(web, rows, delay=0.045):
+    checks = 0
     for index, record in enumerate(rows, 1):
         mode = "fill"
+        clicked = False
         deadline = time.monotonic() + 35
         paused = False
         last = None
         while True:
-            last = web.execute_script(FIELDS, record, mode)
+            last = web.execute_script(FIELDS, record, mode, clicked)
             state = last["state"]
-            if state == "filled":
+            if state == "practice":
+                clicked = True
+                checks += 1
+                time.sleep(0.012)
+            elif state == "filled":
                 mode = "submit"
                 time.sleep(delay)
             elif state == "sent":
-                print(f"Submit {index:02}/{len(rows)}")
-                with (web.log_dir / "progres.txt").open("a", encoding="utf-8") as log:
-                    print(f"Submit {index:02}/{len(rows)}", file=log)
+                checkpoint(web, f"Submit {index:02}/{len(rows)}")
                 break
             elif state in {"verify", "covered", "login"}:
                 if not paused:
@@ -110,17 +102,35 @@ def complete_rows(web, rows, delay=0.045):
             if time.monotonic() > deadline:
                 checkpoint(web, str(last))
                 raise TimeoutError(f"Baris {index} belum aman diproses. Detail {last}")
+    return checks
 
 
 def fast_rows(web, rows):
-    print("Mode cepat aktif. Jika ada verifikasi, selesaikan di jendela Chrome.")
-    web.set_script_timeout(420)
+    print("Mode cepat aktif. Checklist latihan ditangani otomatis.")
+    web.set_script_timeout(45)
     loop = (ROOT / "fast_rows.js").read_text(encoding="utf-8")
+    sent = checks = 0
+    resume = {"action": "fill", "clicked": False}
+    waiting_since = None
     script = "function step() {\n" + FIELDS + "\n}\n" + loop
-    status = web.execute_async_script(script, rows)
-    if status.get("error") or status.get("sent") != len(rows):
-        raise RuntimeError(f"Mode cepat berhenti. {status}")
-    print(f"Submit {status['sent']}/{len(rows)}")
+    while sent < len(rows):
+        status = web.execute_async_script(script, rows[sent:], resume)
+        sent += status["sent"]
+        checks += status["checks"]
+        if status.get("error"):
+            raise RuntimeError(f"Mode cepat berhenti di baris {sent + 1}. {status['error']}")
+        if sent == len(rows):
+            break
+        resume = {"action": status["action"], "clicked": status["clicked"]}
+        if waiting_since is None or status["sent"]:
+            waiting_since = time.monotonic()
+            if status["waiting"] in {"verify", "covered", "login"}:
+                print(f"Menunggu baris {sent + 1}. Jika verifikasi eksternal muncul, selesaikan di Chrome.")
+        if time.monotonic() - waiting_since > 240:
+            raise TimeoutError(f"Baris {sent + 1} masih tertahan. {status['waiting']}")
+        time.sleep(0.1)
+    print(f"Submit {sent}/{len(rows)}")
+    return checks
 
 
 def final_text(web):
@@ -159,10 +169,8 @@ def run(excel=None, delay=0.045, hold=True, fast=False):
         rows = read_excel(file)
         print(f"{len(rows)} baris dari {file.name} siap. Biarkan tab Chrome tetap aktif.")
         start(web, rows[0])
-        if fast:
-            fast_rows(web, rows)
-        else:
-            complete_rows(web, rows, delay)
+        checks = fast_rows(web, rows) if fast else complete_rows(web, rows, delay)
+        checkpoint(web, f"Checklist latihan otomatis {checks} kali")
         WebDriverWait(web, 240, poll_frequency=0.25).until(
             final_text, "Skor belum muncul. Cek tampilan akhir atau verifikasi di Chrome."
         )

@@ -15,10 +15,42 @@ const login = buttons.some(el => /^(or login|or sign up|sign up|log in|login)$/.
 if (login) return {state: 'login'};
 if (!submit) return {state: start ? 'start' : 'wait'};
 
-// Jangan berinteraksi dengan verifikasi atau popup yang menutupi tombol.
+// Widget verifikasi eksternal harus diselesaikan di browser.
 const frame = Array.from(document.querySelectorAll('iframe')).find(el =>
-    visible(el) && /captcha/i.test(el.title + ' ' + el.src) && el.clientHeight > 50);
+    visible(el) && /captcha|turnstile/i.test(el.title + ' ' + el.src) && el.clientHeight > 50);
 if (frame) return {state: 'verify'};
+
+// V2 menampilkan tombol latihan di dalam popup Bubble pada ronde acak.
+// Cari panel dari tautan Privacy dan judulnya, tanpa masuk ke iframe.
+function practicePanel() {
+    if (location.origin !== 'https://www.theautomationchallenge.com' || location.pathname !== '/') return null;
+    if (!buttons.some(el => /^round \d+ of 50$/.test(nameOf(el)))) return null;
+    for (const link of document.querySelectorAll('a[href*="policies.google.com/privacy"]')) {
+        if (!visible(link)) continue;
+        for (let panel = link.parentElement; panel && panel !== document.body; panel = panel.parentElement) {
+            if (panel.contains(submit)) break;
+            if (clean(panel.innerText).includes('get through this recaptcha to continue') &&
+                panel.querySelector('a[href*="policies.google.com/terms"]')) return panel;
+        }
+    }
+    return null;
+}
+const panel = practicePanel();
+if (panel) {
+    if (panel.querySelector('iframe, .g-recaptcha, [data-sitekey], input[type=password]')) return {state:'verify'};
+    if (arguments[2] === true || mode === 'check') return {state:'closing'};
+    const candidates = [...panel.querySelectorAll('button,[role=button],input[type=checkbox],.bubble-element.clickable-element')]
+        .filter(el => visible(el) && !el.closest('a') && !el.querySelector('a'));
+    const targets = candidates.filter(el => !candidates.some(other => other !== el && el.contains(other)));
+    if (targets.length !== 1) return {state:'covered'};
+    const item = targets[0];
+    if (item.disabled || item.checked || item.getAttribute('aria-checked') === 'true') return {state:'closing'};
+    const r = item.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2);
+    if (!top || !item.contains(top)) return {state:'covered'};
+    item.click();
+    return {state:'practice'};
+}
 if (submit.disabled || submit.getAttribute('aria-disabled') === 'true') return {state: 'wait'};
 const rect = submit.getBoundingClientRect();
 if (rect.top < 0 || rect.bottom > innerHeight || rect.right > innerWidth) {

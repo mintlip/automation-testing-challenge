@@ -14,10 +14,11 @@ Gunakan Chrome, Python 3.10 atau lebih baru, dan Windows 10/11 dengan pengenalan
 | `02-Form.cmd` | Mengisi form dengan progres per baris di terminal. |
 | `03-OCR-2x.cmd` | Menjalankan OCR dua kali dan mencetak waktu terbaik. |
 | `04-Uji-Cepat.cmd` | Menjalankan OCR dua kali, lalu form sekali dalam mode cepat. |
+| `05-Form-Cepat.cmd` | Menjalankan form sekali dalam mode cepat tanpa menjalankan OCR. |
 
 Launcher memeriksa Selenium dan Pillow. Jika belum tersedia, launcher menjalankan pip dengan daftar di `requirements.txt`. Siapkan koneksi internet. Selenium Manager dapat mengunduh ChromeDriver saat pertama dipakai.
 
-Untuk demo kedua situs, pilih **04-Uji-Cepat.cmd**. Sebelum mulai, tutup jendela bot sebelumnya dengan menekan Enter di terminalnya. Chrome pribadi boleh tetap terbuka. Browser OCR akan tertutup sendiri sesudah screenshot tersimpan. Saat form terbuka, login atau daftar di situs bila diperlukan. Jika muncul verifikasi, selesaikan di browser. Biarkan tab bot aktif dan jangan klik Submit sendiri.
+Untuk demo kedua situs, pilih **04-Uji-Cepat.cmd**. Sebelum mulai, tutup jendela bot sebelumnya dengan menekan Enter di terminalnya. Chrome pribadi boleh tetap terbuka. Browser OCR akan tertutup sendiri sesudah screenshot tersimpan. Saat form terbuka, login atau daftar di situs bila diperlukan. Bot menangani kotak latihan yang muncul di tengah ronde V2. Jika muncul verifikasi eksternal, selesaikan di browser. Biarkan tab bot aktif dan jangan klik Submit sendiri.
 
 Setiap percobaan punya folder baru di `hasil`. Buka `hasil.txt` dan screenshot dari folder yang sama. Untuk form, `Form-Hasil.png` menyimpan tampilan lengkap dan `Form-Skor.png` menyimpan bagian skor jika terlihat. Untuk OCR, gunakan `OCR-Lulus.png` yang memuat konfirmasi dari situs. Gunakan waktu pada situs sebagai hasil resmi. Kecepatan dapat berubah tergantung koneksi dan kondisi browser.
 
@@ -27,6 +28,12 @@ Setiap percobaan punya folder baru di `hasil`. Buka `hasil.txt` dan screenshot d
 2. `fields.js` mencari tujuh input yang terlihat berdasarkan label dan awalan ID. Contohnya, `employer_identification_number` dipasangkan dengan `EIN`. Jika posisi kolom berpindah, pasangannya tetap sama.
 3. Bot mengisi nilai, mengirim peristiwa `input` dan `change` agar situs mencatatnya, lalu memeriksa ulang tujuh nilai sebelum Submit. Sebelum baris berikutnya, bot menunggu form kosong.
 4. Mode biasa mengulang proses dari Python. Mode cepat menjalankan pengulangan yang sama di tab Chrome melalui `fast_rows.js` sehingga komunikasi bolak-balik ke Selenium lebih sedikit. Keduanya memproses 50 × 7 = 350 isian.
+
+### Checklist latihan V2
+
+Bot hanya mengklik kontrol latihan di dialog “Get through this reCAPTCHA to continue” saat ronde form aktif. Setelah satu klik, bot menunggu dialog hilang. Jika tujuh kolom sudah terisi, bot memeriksa nilainya lagi sebelum Submit. Jika belum, bot melanjutkan pengisian baris yang sama. Widget verifikasi eksternal dan dialog yang tidak dikenali dibiarkan untuk pengguna.
+
+Jumlah checklist yang diklik otomatis tercatat di `progres.txt` dalam folder hasil setiap percobaan. Jika jumlahnya nol, tidak ada klik otomatis yang tercatat pada percobaan itu.
 
 ## Cara kerja OCR
 
