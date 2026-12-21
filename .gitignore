@@ -1,0 +1,9 @@
+hasil/
+__pycache__/
+*.pyc
+*.xlsx
+*.csv
+*.jpg
+*.png
+.venv/
+Chrome/
